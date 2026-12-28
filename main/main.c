@@ -49,6 +49,19 @@ typedef struct ResourceDisplay {
     lv_obj_t *uptime_label;
 } ResourceDisplay;
 
+typedef struct ResourceWidgetValues {
+    int32_t scaled_utilization;
+    char text[16];
+} ResourceWidgetValues;
+
+typedef struct ResourceDisplayValues {
+    ResourceWidgetValues internal;
+    ResourceWidgetValues psram;
+    ResourceWidgetValues stack;
+
+    char uptime_text[32];
+} ResourceDisplayValues;
+
 
 
 
@@ -182,21 +195,89 @@ static bool resource_widget_is_valid(const ResourceWidget *widget) {
     return true;
 }
 
-static void update_resource_widget(const ResourceWidget *widget, double utilization) {
+static bool resource_display_is_valid(const ResourceDisplay *display) {
 
-    if (!resource_widget_is_valid(widget))
+    return display != NULL &&
+           resource_widget_is_valid(&display->internal) &&
+           resource_widget_is_valid(&display->psram) &&
+           resource_widget_is_valid(&display->stack) &&
+           display->title_label != NULL && display->uptime_label != NULL;
+}
+// Precondition: Caller must hold the display mutex.
+static void update_resource_widget(const ResourceWidget *widget, const ResourceWidgetValues *values) {
+
+    if (!resource_widget_is_valid(widget) || values == NULL)
+        return;
+    
+    lv_bar_set_value(widget->bar, values->scaled_utilization, LV_ANIM_OFF);
+    lv_label_set_text(widget->value_label, values->text);
+    lv_obj_align_to(widget->value_label, widget->bar, LV_ALIGN_OUT_TOP_RIGHT, 0, -4);  
+}
+
+static lv_obj_t *create_display_label(
+    lv_obj_t *parent, const char *text, lv_align_t alignment, int32_t x_offset, int32_t y_offset
+) {
+
+    lv_obj_t *label = lv_label_create(parent);
+    if (label != NULL) {
+        lv_label_set_text(label, text);
+        lv_obj_align(label, alignment, x_offset, y_offset);
+    }
+    return label;
+}
+// Precondition: Caller must hold the display mutex.
+static void update_uptime_label(lv_obj_t *label, const char *text) {
+
+    if (label == NULL || text == NULL)
+        return;
+    
+    lv_label_set_text(label, text);
+    lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -12);
+}
+
+static ResourceWidgetValues prepare_resource_widget_values(double utilization) {
+
+    ResourceWidgetValues values = {0};
+
+    values.scaled_utilization = (int32_t)(utilization * 100.0);
+
+    snprintf(values.text, sizeof(values.text), "%.2f%%", utilization);
+
+    return values;
+}
+
+static ResourceDisplayValues prepare_resource_display_values(const SystemResourceStats *stats) {
+
+    ResourceDisplayValues values = {0};
+
+    double internal_used = calculate_heap_utilization(&stats->memory.internal);
+    double psram_used = calculate_heap_utilization(&stats->memory.psram);
+    double stack_used = calculate_stack_utilization(&stats->stack);
+
+    values.internal = prepare_resource_widget_values(internal_used);
+    values.psram = prepare_resource_widget_values(psram_used);
+    values.stack = prepare_resource_widget_values(stack_used);
+
+    snprintf(
+        values.uptime_text, sizeof(values.uptime_text),
+        "Uptime: %02" PRId64 ":%02" PRId64 ":%02" PRId64,
+        stats->uptime.hours, stats->uptime.mins, stats->uptime.secs);
+
+    return values;
+}
+
+static void update_resource_display(const ResourceDisplay *display, const SystemResourceStats *stats) {
+
+    if (stats == NULL || !resource_display_is_valid(display))
         return;
 
-    int32_t scaled_utilization = (int32_t)(utilization * 100.0);
-
-    char buffer[16];
-
-    snprintf(buffer, sizeof(buffer), "%.2f%%", utilization);
+    ResourceDisplayValues values = prepare_resource_display_values(stats);
 
     if (bsp_display_lock(0)) {
-        lv_bar_set_value(widget->bar, scaled_utilization, LV_ANIM_OFF);
-        lv_label_set_text(widget->value_label, buffer);
-        lv_obj_align_to(widget->value_label, widget->bar, LV_ALIGN_OUT_TOP_RIGHT, 0, -4);
+        update_resource_widget(&display->internal, &values.internal);
+        update_resource_widget(&display->psram, &values.psram);
+        update_resource_widget(&display->stack, &values.stack);
+        update_uptime_label(display->uptime_label, values.uptime_text);
         bsp_display_unlock();
     }
 }
@@ -222,28 +303,25 @@ void app_main(void) {
         display.psram = create_resource_widget(screen, "PSRAM", 120);
         display.stack = create_resource_widget(screen, "Stack Peak", 180);
 
+        display.title_label = create_display_label(screen, "SYSTEM RESOURCE MONITOR", LV_ALIGN_TOP_MID, 0, 8);
+        display.uptime_label = create_display_label(screen, "Uptime: 00:00:00", LV_ALIGN_BOTTOM_MID, 0, -12);
+
         // Release exclusive access to LVGL.
         bsp_display_unlock();
 
-        if (!resource_widget_is_valid(&display.internal) || (!resource_widget_is_valid(&display.psram) || (!resource_widget_is_valid(&display.stack)))) {
-            printf("Resource widget initialization failed.\n");
-            return;
-        }
     }
+
+    if (!resource_display_is_valid(&display)) {
+        printf("Resource display initialization failed.\n");
+        return;
+    }
+    
 
     while (1) {
 
         SystemResourceStats stats = collect_resource_stats();
 
-        double internal_used = calculate_heap_utilization(&stats.memory.internal);
-        double psram_used = calculate_heap_utilization(&stats.memory.psram);
-        double stack_used = calculate_stack_utilization(&stats.stack);
-
-        update_resource_widget(&display.internal, internal_used);
-        update_resource_widget(&display.psram, psram_used);
-        update_resource_widget(&display.stack, stack_used);
-
-        printf("Internal: %.2f%% | PSRAM: %.2f%% | Stack: %.2f%%\n", internal_used, psram_used, stack_used);
+        update_resource_display(&display, &stats);
 
         // Block the current task for one second.
         vTaskDelay(pdMS_TO_TICKS(1000));
