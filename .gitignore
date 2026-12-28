@@ -1,0 +1,36 @@
+# ESP-IDF build artifacts
+/build/
+/build_*/
+
+# Downloaded component dependencies
+/managed_components/
+
+# ESP-IDF configuration backups
+sdkconfig.old
+
+# IDE configuration
+/.vscode/
+/.idea/
+
+# Python-generated files
+__pycache__/
+*.pyc
+.venv/
+
+# Compiled binaries and artifacts
+*.elf
+*.bin
+*.map
+*.o
+*.a
+
+# Logs
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Local environment configuration
+.env
+.env.local
