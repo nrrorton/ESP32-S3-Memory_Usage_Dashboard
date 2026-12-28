@@ -153,7 +153,7 @@ static SystemResourceStats collect_resource_stats(void) {
     return stats;
 }
 
-static lv_obj_t *create_resource_bar(lv_obj_t *parent, int32_t y_offset) {
+static lv_obj_t *create_resource_bar(lv_obj_t *parent, int32_t y_offset, lv_color_t color) {
 
     lv_obj_t *bar = lv_bar_create(parent);
 
@@ -162,26 +162,31 @@ static lv_obj_t *create_resource_bar(lv_obj_t *parent, int32_t y_offset) {
     lv_obj_set_size(bar, 240, 12);
     lv_bar_set_range(bar, 0, 10000);
     lv_bar_set_value(bar, 0, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(bar, color, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(0x444444), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_align(bar, LV_ALIGN_TOP_MID, 0, y_offset);
 
     return bar;
 }
 
-static ResourceWidget create_resource_widget(lv_obj_t *parent, const char *name, int32_t y_offset) {
+static ResourceWidget create_resource_widget(lv_obj_t *parent, const char *name, int32_t y_offset, lv_color_t color) {
 
     ResourceWidget widget = {0};
 
-    widget.bar = create_resource_bar(parent, y_offset);
+    widget.bar = create_resource_bar(parent, y_offset, color);
     if (widget.bar == NULL)
         return widget;
     widget.name_label = lv_label_create(parent);
     if (widget.name_label != NULL) {
         lv_label_set_text(widget.name_label, name);
+        lv_obj_set_style_text_color(widget.name_label, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
         lv_obj_align_to(widget.name_label, widget.bar, LV_ALIGN_OUT_TOP_LEFT, 0, -4);
     }
     widget.value_label = lv_label_create(parent);
     if (widget.value_label != NULL) {
         lv_label_set_text(widget.value_label, "0.00%");
+        lv_obj_set_style_text_color(widget.value_label, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
         lv_obj_align_to(widget.value_label, widget.bar, LV_ALIGN_OUT_TOP_RIGHT, 0, -4);
     }
     return widget;
@@ -221,6 +226,7 @@ static lv_obj_t *create_display_label(
     lv_obj_t *label = lv_label_create(parent);
     if (label != NULL) {
         lv_label_set_text(label, text);
+        lv_obj_set_style_text_color(label, lv_color_hex(0xE0E0E0), LV_PART_MAIN);
         lv_obj_align(label, alignment, x_offset, y_offset);
     }
     return label;
@@ -299,9 +305,12 @@ void app_main(void) {
 
         lv_obj_t *screen = lv_screen_active();
 
-        display.internal = create_resource_widget(screen, "Internal Heap", 60);
-        display.psram = create_resource_widget(screen, "PSRAM", 120);
-        display.stack = create_resource_widget(screen, "Stack Peak", 180);
+        lv_obj_set_style_bg_color(screen, lv_color_hex(0x121212), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
+
+        display.internal = create_resource_widget(screen, "Internal Heap", 60, lv_color_hex(0xE4007B));
+        display.psram = create_resource_widget(screen, "PSRAM", 120, lv_color_hex(0x4CAF50));
+        display.stack = create_resource_widget(screen, "Stack Peak", 180, lv_color_hex(0xE43200));
 
         display.title_label = create_display_label(screen, "SYSTEM RESOURCE MONITOR", LV_ALIGN_TOP_MID, 0, 8);
         display.uptime_label = create_display_label(screen, "Uptime: 00:00:00", LV_ALIGN_BOTTOM_MID, 0, -12);
