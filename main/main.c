@@ -288,6 +288,28 @@ static void update_resource_display(const ResourceDisplay *display, const System
     }
 }
 
+static void button_event_handler(lv_event_t *event) {
+
+    static uint32_t counter = 0;
+    printf("Button pressed: %" PRIu32 "\n", ++counter);
+}
+
+static lv_obj_t *create_test_button(lv_obj_t *parent) {
+
+    lv_obj_t *button = lv_button_create(parent);
+    if (button == NULL)
+        return NULL;
+
+    lv_obj_set_size(button, 100, 30);
+    lv_obj_align(button, LV_ALIGN_TOP_MID, 0, 170);
+    lv_obj_t *label = lv_label_create(button);
+    lv_label_set_text(label, "Press Me");
+    lv_obj_center(label);
+    lv_obj_add_event_cb(button, button_event_handler, LV_EVENT_CLICKED, NULL);
+
+    return button;
+}
+
 void app_main(void) {
 
     // Initialize the LCD, touchscreen, and LVGL.
@@ -308,9 +330,11 @@ void app_main(void) {
         lv_obj_set_style_bg_color(screen, lv_color_hex(0x121212), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
 
-        display.internal = create_resource_widget(screen, "Internal Heap", 60, lv_color_hex(0xE4007B));
-        display.psram = create_resource_widget(screen, "PSRAM", 120, lv_color_hex(0x4CAF50));
-        display.stack = create_resource_widget(screen, "Stack Peak", 180, lv_color_hex(0xE43200));
+        create_test_button(screen);
+
+        display.internal = create_resource_widget(screen, "Internal Heap", 50, lv_color_hex(0xE4007B));
+        display.psram = create_resource_widget(screen, "PSRAM", 95, lv_color_hex(0x4CAF50));
+        display.stack = create_resource_widget(screen, "Stack Peak", 140, lv_color_hex(0xE43200));
 
         display.title_label = create_display_label(screen, "SYSTEM RESOURCE MONITOR", LV_ALIGN_TOP_MID, 0, 8);
         display.uptime_label = create_display_label(screen, "Uptime: 00:00:00", LV_ALIGN_BOTTOM_MID, 0, -12);
@@ -325,6 +349,7 @@ void app_main(void) {
         return;
     }
     
+    printf("Main task: %s\n", pcTaskGetName(NULL));
 
     while (1) {
 
